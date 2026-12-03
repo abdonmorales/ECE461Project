@@ -1,9 +1,6 @@
 # How to run HaaS
 
 The site is up. Open it in a browser; there is nothing to install:
-
-- [https://hwaas.netlify.app](https://hwaas.netlify.app) (main link)
-- [https://hwaas-31b6.onrender.com](https://hwaas-31b6.onrender.com) (the same app, served by Render)
 - [https://haas.ambitiouswater-1bfb5238.southcentralus.azurecontainerapps.io](https://haas.ambitiouswater-1bfb5238.southcentralus.azurecontainerapps.io) (the same app, served by Azure)
 
 All three use the same database, so an account made on one works on the others.
