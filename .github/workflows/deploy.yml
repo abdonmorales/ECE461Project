@@ -8,4 +8,4 @@ jobs:
   placeholder:
     runs-on: ubuntu-latest
     steps:
-      - run: echo "Deployment is not configured yet (see RS-04 in the README)."
+      - run: echo "Deploys are manual for now: see Deploy to Azure in HOW-TO.md."

@@ -4,14 +4,20 @@ The site is up. Open it in a browser; there is nothing to install:
 
 - [https://hwaas.netlify.app](https://hwaas.netlify.app) (main link)
 - [https://hwaas-31b6.onrender.com](https://hwaas-31b6.onrender.com) (the same app, served by Render)
+- [https://haas.ambitiouswater-1bfb5238.southcentralus.azurecontainerapps.io](https://haas.ambitiouswater-1bfb5238.southcentralus.azurecontainerapps.io) (the same app, served by Azure)
 
-Both use the same API and database, so an account made on one works on the other.
+All three use the same database, so an account made on one works on the others.
 
 ## Where it runs
 
 The API is hosted on Render's free tier at `https://hwaas-31b6.onrender.com`. It runs the project's Docker image (the `Dockerfile` in the repo root), which serves both the built page and the API from that one URL. The data lives in MongoDB Atlas. The Netlify site is built to call the Render API directly.
 
-[https://hwaas-31b6.onrender.com/health](https://hwaas-31b6.onrender.com/health) returns `{"status":"ok"}` when the server and its database connection are up.
+The same Docker image also runs on Azure Container Apps (details in [Deploy to Azure](#deploy-to-azure) below). It reads the same Atlas database, but it is a separate server: the Netlify page does not call it.
+
+Each server has a health check that returns `{"status":"ok"}` when the server and its database connection are up:
+
+- [https://hwaas-31b6.onrender.com/health](https://hwaas-31b6.onrender.com/health)
+- [https://haas.ambitiouswater-1bfb5238.southcentralus.azurecontainerapps.io/health](https://haas.ambitiouswater-1bfb5238.southcentralus.azurecontainerapps.io/health)
 
 ## The first load can be slow
 
@@ -97,3 +103,48 @@ docker compose down --volumes   # stop and delete everything
 ```
 
 This runs the whole app with its own throwaway MongoDB, not Atlas, so it does not need `.env` and does not touch the real data.
+
+## Deploy to Azure
+
+The Azure copy runs in the `haas-rg` resource group, in region `southcentralus`:
+
+| What | Name |
+| --- | --- |
+| Container app | `haas` |
+| Container Apps environment | `haas-env` |
+| Image registry | `ca70ba7a024bacr.azurecr.io` |
+
+The database connection string is stored on the app as the secret `mongo-uri`. The app reads it through the `MONGO_URI` environment variable, and `MONGO_DB` is set to `haas`. Nothing about Azure is in the repo, and no password is either.
+
+Deploys are done by hand. Our student subscription can't build images in Azure (ACR Tasks are blocked), so you build the image on your own computer and push it. You need Docker Desktop running, and the Azure CLI. You can use the CLI on your computer, or use Cloud Shell in the Azure portal, where it is already installed.
+
+1. Get the registry password, and log in to the registry with it (the username is `ca70ba7a024bacr`):
+
+   ```sh
+   az acr credential show -n ca70ba7a024bacr --query "passwords[0].value" -o tsv
+   docker login ca70ba7a024bacr.azurecr.io -u ca70ba7a024bacr
+   ```
+
+2. From the project folder, build the image and push it. Use a new tag each time (`v2`, `v3`, …):
+
+   ```sh
+   docker buildx build --platform linux/amd64 -t ca70ba7a024bacr.azurecr.io/haas:v2 --push .
+   ```
+
+   Azure needs `--platform linux/amd64`: an Apple-silicon Mac builds ARM images by default, and Azure can't run them.
+
+3. Switch the app to the new image:
+
+   ```sh
+   az containerapp update -n haas -g haas-rg --image ca70ba7a024bacr.azurecr.io/haas:v2
+   ```
+
+4. Open the Azure `/health` link above. It should return `{"status":"ok"}`.
+
+If the server doesn't start, its logs usually show why:
+
+```sh
+az containerapp logs show -n haas -g haas-rg --type console --tail 50
+```
+
+Don't use `az containerapp up` on this app. `haas-env` is an express environment, and express environments don't support managed identities. `up` adds one to the app every time, and after that every update fails.
